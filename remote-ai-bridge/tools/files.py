@@ -1,7 +1,7 @@
 
 from pathlib import Path
 
-from mcp import os
+import os
 
 # Diretório autorizado para operações com arquivos
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
