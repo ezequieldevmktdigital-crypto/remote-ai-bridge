@@ -59,7 +59,14 @@ openclaude --version
 ```
 
 A partir da pasta interna `remote-ai-bridge`, com o `.venv` já criado e as
-dependências instaladas, registre o servidor com caminhos absolutos:
+dependências instaladas, o caminho mais curto é rodar o script pronto, que
+confere os caminhos, registra o servidor e roda as verificações:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\conectar-openclaude.ps1
+```
+
+Ou registre manualmente, com caminhos absolutos:
 
 ```powershell
 $python = (Resolve-Path .\.venv\Scripts\python.exe).Path
