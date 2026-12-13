@@ -1,8 +1,7 @@
 """Servidor MCP do Remote AI Bridge.
 
-Nesta etapa o servidor expõe somente as ferramentas de leitura LIST e READ.
-Todas as operações continuam restritas à pasta ``workspace`` pelas regras de
-``tools.files``. WRITE, UPDATE e GREP serão registrados em uma etapa posterior.
+O servidor expõe LIST, READ, WRITE, UPDATE e GREP. Todas as operações são
+restritas à pasta ``workspace`` pelas regras de ``tools.files``.
 """
 
 from pathlib import Path
@@ -20,26 +19,60 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from tools.files import list_directory, read_file  # noqa: E402
+from tools.files import (  # noqa: E402
+    grep_files,
+    list_directory,
+    read_file,
+    update_file,
+    write_file,
+)
 
 mcp = MCPServer(
     "remote-ai-bridge",
     title="Remote AI Bridge",
-    description="Acesso somente leitura aos arquivos autorizados do workspace.",
+    description="Acesso controlado aos arquivos autorizados do workspace.",
     instructions=(
-        "Use LIST para descobrir arquivos e READ para ler arquivos de texto. "
-        "Os caminhos são relativos à pasta workspace."
+        "Use LIST para descobrir arquivos, READ para ler, WRITE para criar, "
+        "UPDATE para substituir o conteúdo de um arquivo existente e GREP "
+        "para pesquisar texto. Os caminhos são relativos à pasta workspace."
     ),
-    version="0.3.0",
+    version="0.4.0",
 )
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+CREATE = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=False,
+    open_world_hint=False,
+)
+REPLACE = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=True,
+    idempotent_hint=True,
+    open_world_hint=False,
+)
 PathArg = Annotated[
     str,
     Field(
         min_length=1,
         max_length=500,
         description="Caminho relativo à pasta workspace.",
+    ),
+]
+ContentArg = Annotated[
+    str,
+    Field(
+        max_length=1_000_000,
+        description="Conteúdo de texto UTF-8, com no máximo 1 MB.",
+    ),
+]
+QueryArg = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=500,
+        description="Texto a pesquisar, sem diferenciar maiúsculas.",
     ),
 ]
 
@@ -59,6 +92,25 @@ class ListResult(BaseModel):
 class ReadResult(BaseModel):
     path: str
     content: str
+
+
+class WriteResult(BaseModel):
+    success: bool
+    path: str
+    size: int
+    message: str
+
+
+class GrepItem(BaseModel):
+    file: str
+    line: int
+    content: str
+
+
+class GrepResult(BaseModel):
+    query: str
+    count: int
+    results: list[GrepItem]
 
 
 @mcp.tool(name="list", title="Listar arquivos", annotations=READ_ONLY)
@@ -88,6 +140,48 @@ def read_tool(path: PathArg) -> ReadResult:
         raise ToolError(str(error)) from error
 
     return ReadResult(path=path, content=content)
+
+
+@mcp.tool(name="write", title="Criar arquivo", annotations=CREATE)
+def write_tool(path: PathArg, content: ContentArg) -> WriteResult:
+    """Cria um arquivo novo no workspace. Falha se ele já existir."""
+    try:
+        result = write_file(path, content)
+    except FileExistsError as error:
+        raise ToolError(
+            "Arquivo já existe. Use UPDATE para substituir o conteúdo."
+        ) from error
+    except (PermissionError, FileNotFoundError, ValueError) as error:
+        raise ToolError(str(error)) from error
+
+    return WriteResult(**result)
+
+
+@mcp.tool(name="update", title="Atualizar arquivo", annotations=REPLACE)
+def update_tool(path: PathArg, content: ContentArg) -> WriteResult:
+    """Substitui todo o conteúdo de um arquivo existente no workspace."""
+    try:
+        result = update_file(path, content)
+    except (
+        PermissionError,
+        FileNotFoundError,
+        IsADirectoryError,
+        ValueError,
+    ) as error:
+        raise ToolError(str(error)) from error
+
+    return WriteResult(**result)
+
+
+@mcp.tool(name="grep", title="Pesquisar texto", annotations=READ_ONLY)
+def grep_tool(query: QueryArg, path: PathArg = ".") -> GrepResult:
+    """Pesquisa texto nos arquivos do workspace e retorna até 100 linhas."""
+    try:
+        results = grep_files(query, path)
+    except (PermissionError, FileNotFoundError, ValueError) as error:
+        raise ToolError(str(error)) from error
+
+    return GrepResult(query=query, count=len(results), results=results)
 
 
 if __name__ == "__main__":

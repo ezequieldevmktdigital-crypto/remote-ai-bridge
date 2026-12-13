@@ -1,18 +1,30 @@
+from pathlib import Path
 import unittest
+import uuid
 
 from mcp import Client
 
 from server.mcp_server import mcp
 
+WORKSPACE = Path(__file__).resolve().parent.parent / "workspace"
+
 
 class McpServerTest(unittest.IsolatedAsyncioTestCase):
-    async def test_registra_somente_list_e_read(self):
+    async def test_registra_as_cinco_ferramentas(self):
         async with Client(mcp) as client:
             result = await client.list_tools()
 
-        self.assertEqual({tool.name for tool in result.tools}, {"list", "read"})
-        for tool in result.tools:
-            self.assertTrue(tool.annotations.read_only_hint)
+        tools = {tool.name: tool for tool in result.tools}
+        self.assertEqual(
+            set(tools), {"list", "read", "write", "update", "grep"}
+        )
+        for name in ("list", "read", "grep"):
+            self.assertTrue(tools[name].annotations.read_only_hint)
+        self.assertFalse(tools["write"].annotations.read_only_hint)
+        self.assertFalse(tools["write"].annotations.destructive_hint)
+        self.assertFalse(tools["update"].annotations.read_only_hint)
+        self.assertTrue(tools["update"].annotations.destructive_hint)
+        for tool in tools.values():
             self.assertFalse(tool.annotations.open_world_hint)
 
     async def test_list_e_read_no_workspace(self):
@@ -30,13 +42,68 @@ class McpServerTest(unittest.IsolatedAsyncioTestCase):
             read.structured_content["content"],
         )
 
-    async def test_read_bloqueia_saida_do_workspace(self):
+    async def test_write_update_e_grep(self):
+        name = f"teste-mcp-{uuid.uuid4().hex}.txt"
+        target = WORKSPACE / name
+        try:
+            async with Client(mcp) as client:
+                created = await client.call_tool(
+                    "write",
+                    {"path": name, "content": "primeira linha\n"},
+                )
+                repeated = await client.call_tool(
+                    "write",
+                    {"path": name, "content": "não deve sobrescrever\n"},
+                )
+                updated = await client.call_tool(
+                    "update",
+                    {"path": name, "content": "conteúdo atualizado\n"},
+                )
+                found = await client.call_tool(
+                    "grep", {"query": "ATUALIZADO", "path": "."}
+                )
+                read = await client.call_tool("read", {"path": name})
+        finally:
+            target.unlink(missing_ok=True)
+
+        self.assertFalse(created.is_error)
+        self.assertTrue(created.structured_content["success"])
+        self.assertTrue(repeated.is_error)
+        self.assertFalse(updated.is_error)
+        self.assertFalse(found.is_error)
+        matches = [
+            item
+            for item in found.structured_content["results"]
+            if item["file"] == name
+        ]
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["line"], 1)
+        self.assertEqual(
+            read.structured_content["content"], "conteúdo atualizado\n"
+        )
+
+    async def test_bloqueia_saida_do_workspace(self):
         async with Client(mcp) as client:
-            result = await client.call_tool(
+            read = await client.call_tool(
                 "read", {"path": "../server/main.py"}
             )
+            write = await client.call_tool(
+                "write",
+                {"path": "../fora.txt", "content": "bloqueado"},
+            )
+            update = await client.call_tool(
+                "update",
+                {"path": "../server/main.py", "content": "bloqueado"},
+            )
+            grep = await client.call_tool(
+                "grep", {"query": "FastAPI", "path": ".."}
+            )
 
-        self.assertTrue(result.is_error)
+        self.assertTrue(read.is_error)
+        self.assertTrue(write.is_error)
+        self.assertTrue(update.is_error)
+        self.assertTrue(grep.is_error)
+        self.assertFalse((WORKSPACE.parent / "fora.txt").exists())
 
 
 if __name__ == "__main__":

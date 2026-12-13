@@ -7,8 +7,8 @@ Servidor em Python para acesso controlado aos arquivos da pasta
 
 - API REST com FastAPI em `remote-ai-bridge/server/main.py`.
 - Servidor MCP em `remote-ai-bridge/server/mcp_server.py`.
-- Ferramentas MCP registradas nesta etapa: `list` e `read`, somente leitura.
-- `write`, `update` e `grep` ainda serão registrados no MCP em etapa posterior.
+- Ferramentas MCP registradas: `list`, `read`, `write`, `update` e `grep`,
+  todas restritas à pasta `workspace`.
 - Streamable HTTP, autenticação e Tailscale ainda não estão ativos. Não exponha
   o servidor na rede antes de concluir a autenticação.
 
@@ -36,6 +36,9 @@ No Inspector, abra **Tools** e teste:
 
 - `list` com `path` igual a `.`
 - `read` com `path` igual a `teste.txt`
+- `write` com `path` igual a `novo.txt` e um `content` qualquer
+- `update` com `path` igual a `novo.txt` e um novo `content`
+- `grep` com `query` igual a um texto presente no workspace
 
 ## Testes automatizados
 
