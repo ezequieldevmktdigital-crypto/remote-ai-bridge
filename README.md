@@ -45,3 +45,35 @@ No Inspector, abra **Tools** e teste:
 ```powershell
 python -m unittest discover -s tests -v
 ```
+
+## Conectar ao OpenClaude
+
+O OpenClaude se conecta ao servidor MCP por **stdio**: ele mesmo inicia o
+processo Python, então não é preciso deixar nenhum servidor rodando antes.
+
+Se o OpenClaude ainda não estiver instalado:
+
+```powershell
+npm install -g @gitlawb/openclaude@latest
+openclaude --version
+```
+
+A partir da pasta interna `remote-ai-bridge`, com o `.venv` já criado e as
+dependências instaladas, registre o servidor com caminhos absolutos:
+
+```powershell
+$python = (Resolve-Path .\.venv\Scripts\python.exe).Path
+$server = (Resolve-Path .\server\mcp_server.py).Path
+openclaude mcp add --scope user remote-ai-bridge -- $python $server
+openclaude mcp list
+openclaude mcp doctor remote-ai-bridge
+```
+
+O resultado esperado é `remote-ai-bridge ... - ✓ Connected` e o doctor sem
+problemas. Depois abra o OpenClaude, confira com `/mcp` e peça, por exemplo:
+"Use a ferramenta list da remote-ai-bridge para listar o workspace e depois
+leia o teste.txt com a ferramenta read."
+
+O arquivo `remote-ai-bridge/openclaude.mcp.json.example` mostra o formato da
+configuração gerada, caso prefira editar o JSON manualmente. Para remover o
+registro: `openclaude mcp remove remote-ai-bridge -s user`.

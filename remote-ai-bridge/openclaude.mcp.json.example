@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "remote-ai-bridge": {
+      "args": [
+        "C:\\CAMINHO\\remote-ai-bridge\\remote-ai-bridge\\server\\mcp_server.py"
+      ],
+      "command": "C:\\CAMINHO\\remote-ai-bridge\\remote-ai-bridge\\.venv\\Scripts\\python.exe",
+      "env": {},
+      "type": "stdio"
+    }
+  }
+}
