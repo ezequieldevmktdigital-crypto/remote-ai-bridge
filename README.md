@@ -10,10 +10,12 @@ Servidor em Python para acesso controlado aos arquivos da pasta
 - Ferramentas MCP registradas: `list`, `read`, `write`, `update` e `grep`,
   todas restritas à pasta `workspace`.
 - Passo 5 concluído: OpenClaude conectado por stdio.
-- Passo 6 preparado: Streamable HTTP em `server/http_server.py` com
-  autenticação Bearer obrigatória e padrão seguro em `127.0.0.1`. O teste
-  real pelo Tailscale ainda depende de rodar na máquina e na tailnet do
-  usuário. Não exponha o servidor na internet pública.
+- Passo 6 concluído: Streamable HTTP em `server/http_server.py` com
+  autenticação Bearer obrigatória e padrão seguro em `127.0.0.1`, testado
+  no PC do usuário e alcançado por outra máquina da mesma tailnet
+  (`401` sem token). Não exponha o servidor na internet pública.
+- Passo 7 preparado em `docs/passo-7-connector-muse.md`: Connector do
+  Muse via HTTPS privado do Tailscale (`tailscale serve`), sem funnel.
 
 ## Instalar
 
@@ -127,7 +129,11 @@ e não use `0.0.0.0`, port forwarding ou exposição pública. Se usar o nome
 MagicDNS da máquina no cliente, autorize esse host em
 `REMOTE_AI_BRIDGE_ALLOWED_HOSTS`.
 
-Observação para o Passo 7: este token Bearer estático prepara o transporte e
-a barreira de acesso. Antes de submeter um Connector ao Muse, é preciso
-confirmar o fluxo de autenticação esperado pela plataforma (por exemplo,
-OAuth) em vez de presumir que o token estático basta.
+## Passo 7: Connector para o Muse
+
+O plano completo está em `docs/passo-7-connector-muse.md`. Resumo: o Muse
+só entrega a credencial salva em `https://` para um nome DNS registrado na
+porta `443`, então a bridge deve ficar em `127.0.0.1` e ser publicada
+somente dentro da tailnet com `tailscale serve`, usando o nome MagicDNS
+completo do PC e o token Bearer cadastrado pelo fluxo seguro. Não use
+`tailscale funnel`, que publica na internet pública.
