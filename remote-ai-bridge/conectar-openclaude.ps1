@@ -37,14 +37,24 @@ Write-Host "Server : $server"
 Write-Host ""
 
 # 4) Registrar e verificar (remove registro anterior para poder rodar de novo)
+# Na primeira execucao nao existe registro anterior e o "remove" falha;
+# isso e esperado e nao pode parar o script. No PowerShell 5.1, com
+# ErrorActionPreference=Stop, o erro do comando nativo vira excecao mesmo
+# com 2>$null, entao relaxamos so nesta chamada e restauramos em seguida.
+$preferenciaAnterior = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 openclaude mcp remove remote-ai-bridge -s user 2>$null | Out-Null
+$ErrorActionPreference = $preferenciaAnterior
+
 openclaude mcp add --scope user remote-ai-bridge -- $python $server
 if ($LASTEXITCODE -ne 0) { Falhar "o registro falhou (codigo $LASTEXITCODE)." }
 
 Write-Host ""
 openclaude mcp list
+if ($LASTEXITCODE -ne 0) { Falhar "a listagem falhou (codigo $LASTEXITCODE)." }
 Write-Host ""
 openclaude mcp doctor remote-ai-bridge
+if ($LASTEXITCODE -ne 0) { Falhar "o doctor falhou (codigo $LASTEXITCODE)." }
 
 Write-Host ""
 Write-Host "Se apareceu 'Connected' e o doctor sem avisos, abra o OpenClaude e peca:" -ForegroundColor Green
