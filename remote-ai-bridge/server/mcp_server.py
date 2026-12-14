@@ -36,7 +36,7 @@ mcp = MCPServer(
         "UPDATE para substituir o conteúdo de um arquivo existente e GREP "
         "para pesquisar texto. Os caminhos são relativos à pasta workspace."
     ),
-    version="0.4.0",
+    version="0.5.0",
 )
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)

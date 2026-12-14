@@ -9,8 +9,11 @@ Servidor em Python para acesso controlado aos arquivos da pasta
 - Servidor MCP em `remote-ai-bridge/server/mcp_server.py`.
 - Ferramentas MCP registradas: `list`, `read`, `write`, `update` e `grep`,
   todas restritas à pasta `workspace`.
-- Streamable HTTP, autenticação e Tailscale ainda não estão ativos. Não exponha
-  o servidor na rede antes de concluir a autenticação.
+- Passo 5 concluído: OpenClaude conectado por stdio.
+- Passo 6 preparado: Streamable HTTP em `server/http_server.py` com
+  autenticação Bearer obrigatória e padrão seguro em `127.0.0.1`. O teste
+  real pelo Tailscale ainda depende de rodar na máquina e na tailnet do
+  usuário. Não exponha o servidor na internet pública.
 
 ## Instalar
 
@@ -84,3 +87,47 @@ leia o teste.txt com a ferramenta read."
 O arquivo `remote-ai-bridge/openclaude.mcp.json.example` mostra o formato da
 configuração gerada, caso prefira editar o JSON manualmente. Para remover o
 registro: `openclaude mcp remove remote-ai-bridge -s user`.
+
+## Passo 6: Streamable HTTP, autenticação e Tailscale
+
+O servidor HTTP MCP fica em `remote-ai-bridge/server/http_server.py`, na rota
+`/mcp`. Ele **não inicia sem token**: defina `REMOTE_AI_BRIDGE_TOKEN` com um
+segredo aleatório de pelo menos 32 caracteres. Gere um assim e guarde fora do
+repositório (o `.env` já está no `.gitignore`; veja `.env.example`):
+
+```powershell
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:REMOTE_AI_BRIDGE_TOKEN = "<cole o segredo gerado>"
+```
+
+Teste primeiro só na própria máquina. O padrão é `127.0.0.1:8765`:
+
+```powershell
+.\.venv\Scripts\python.exe -m server.http_server
+```
+
+O cliente MCP HTTP precisa enviar o cabeçalho
+`Authorization: Bearer <segredo>`. Sem token ou com token errado, a resposta é
+`401`. As rotas REST `/files/*` usam o mesmo token e, sem token configurado
+no servidor, respondem `503` em vez de abrir os arquivos.
+
+Para testar pelo Tailscale, com o Tailscale instalado e logado nas duas
+máquinas, pegue o IP da máquina servidora e escute só nele:
+
+```powershell
+tailscale ip -4
+$env:REMOTE_AI_BRIDGE_HOST = "<IP 100.x mostrado acima>"
+.\.venv\Scripts\python.exe -m server.http_server
+```
+
+Da outra máquina da mesma tailnet, o endereço MCP será
+`http://<IP 100.x>:8765/mcp`, sempre com o cabeçalho Bearer. O tráfego entre
+as máquinas vai cifrado pelo Tailscale; mesmo assim, mantenha o token secreto
+e não use `0.0.0.0`, port forwarding ou exposição pública. Se usar o nome
+MagicDNS da máquina no cliente, autorize esse host em
+`REMOTE_AI_BRIDGE_ALLOWED_HOSTS`.
+
+Observação para o Passo 7: este token Bearer estático prepara o transporte e
+a barreira de acesso. Antes de submeter um Connector ao Muse, é preciso
+confirmar o fluxo de autenticação esperado pela plataforma (por exemplo,
+OAuth) em vez de presumir que o token estático basta.

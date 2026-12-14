@@ -12,6 +12,8 @@ from tools.files import (
 
 from pydantic import BaseModel, Field
 
+from server.auth import BearerAuthMiddleware
+
 class FileWriteRequest(BaseModel):
     path: str = Field(min_length=1, max_length=500)
     content: str = Field(max_length=1_000_000)
@@ -22,9 +24,14 @@ class FileUpdateRequest(BaseModel):
 
 app = FastAPI(
     title="Remote AI Bridge",
-    description="Servidor de comunicação entre Muse AI e Windows 11",
-    version="0.2.0"
+    description=(
+        "Servidor de comunicação entre Muse AI e Windows 11. "
+        "As rotas /files/* exigem Authorization: Bearer com o token de "
+        "REMOTE_AI_BRIDGE_TOKEN; sem token configurado, elas falham fechadas."
+    ),
+    version="0.3.0"
 )
+app.add_middleware(BearerAuthMiddleware, protected_prefixes=("/files/",))
 
 
 @app.get("/")
