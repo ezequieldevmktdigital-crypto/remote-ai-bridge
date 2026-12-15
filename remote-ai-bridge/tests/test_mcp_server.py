@@ -10,13 +10,18 @@ WORKSPACE = Path(__file__).resolve().parent.parent / "workspace"
 
 
 class McpServerTest(unittest.IsolatedAsyncioTestCase):
-    async def test_registra_as_seis_ferramentas(self):
+    async def test_registra_as_onze_ferramentas(self):
         async with Client(mcp) as client:
             result = await client.list_tools()
 
         tools = {tool.name: tool for tool in result.tools}
         self.assertEqual(
-            set(tools), {"list", "read", "write", "update", "grep", "bash"}
+            set(tools),
+            {
+                "list", "read", "write", "update", "grep", "bash",
+                "screen_session", "screen_capture", "screen_click",
+                "screen_type", "screen_key",
+            },
         )
         for name in ("list", "read", "grep"):
             self.assertTrue(tools[name].annotations.read_only_hint)
@@ -26,8 +31,11 @@ class McpServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(tools["update"].annotations.destructive_hint)
         self.assertFalse(tools["bash"].annotations.read_only_hint)
         self.assertTrue(tools["bash"].annotations.destructive_hint)
+        self.assertTrue(tools["screen_capture"].annotations.read_only_hint)
+        self.assertTrue(tools["screen_click"].annotations.destructive_hint)
+        self.assertTrue(tools["screen_type"].annotations.destructive_hint)
         for name, tool in tools.items():
-            if name != "bash":
+            if name != "bash" and not name.startswith("screen_"):
                 self.assertFalse(tool.annotations.open_world_hint)
 
     async def test_list_e_read_no_workspace(self):

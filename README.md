@@ -7,11 +7,15 @@ Servidor em Python para acesso controlado aos arquivos da pasta
 
 - API REST com FastAPI em `remote-ai-bridge/server/main.py`.
 - Servidor MCP em `remote-ai-bridge/server/mcp_server.py`.
-- Ferramentas MCP registradas: `list`, `read`, `write`, `update`, `grep`
-  e `bash`. Escrita (`write`/`update`) só na pasta `workspace`; pastas
+- Ferramentas MCP registradas: `list`, `read`, `write`, `update`, `grep`,
+  `bash` e `screen_session`/`screen_capture`/`screen_click`/`screen_type`/
+  `screen_key`. Escrita (`write`/`update`) só na pasta `workspace`; pastas
   extras configuradas pelo usuário são somente de leitura. `bash` executa
   um comando (PowerShell no Windows) somente depois da aprovação prévia
-  do usuário para aquele comando exato — não é execução livre.
+  do usuário para aquele comando exato — não é execução livre. Captura de
+  tela, clique e digitação só funcionam dentro de uma sessão de tela
+  aprovada pelo usuário, de até 30 minutos, com registro das ações em
+  `screen_actions.log` (sem o conteúdo digitado).
 - Passo 5 concluído: OpenClaude conectado por stdio.
 - Passo 6 concluído: Streamable HTTP em `server/http_server.py` com
   autenticação Bearer obrigatória e padrão seguro em `127.0.0.1`, testado

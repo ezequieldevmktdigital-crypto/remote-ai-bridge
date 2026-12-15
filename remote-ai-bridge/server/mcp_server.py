@@ -19,6 +19,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from tools.screen import (  # noqa: E402
+    capture_screen,
+    click,
+    press_key,
+    session_status,
+    start_session,
+    stop_session,
+    type_text,
+)
 from tools.shell import run_command  # noqa: E402
 from tools.files import (  # noqa: E402
     grep_files,
@@ -41,9 +50,12 @@ mcp = MCPServer(
         "disco-c/. WRITE e UPDATE só funcionam no workspace. BASH executa "
         "comandos no computador do usuário (PowerShell no Windows) somente "
         "depois da aprovação prévia dele para aquele comando exato. Nunca "
-        "execute um comando sem essa aprovação."
+        "execute um comando sem essa aprovação. As ferramentas SCREEN_* "
+        "capturam a tela e clicam/digitam somente dentro de uma sessão de "
+        "tela aprovada pelo usuário, de até 30 minutos; fora da sessão o "
+        "servidor recusa. Nunca digite senhas ou códigos."
     ),
-    version="0.7.1",
+    version="0.8.0",
 )
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -222,6 +234,112 @@ def bash_tool(
     except (ValueError, FileNotFoundError) as error:
         raise ToolError(str(error)) from error
     return BashResult(**result)
+
+
+class ScreenSessionResult(BaseModel):
+    active: bool
+    remaining_seconds: int
+
+
+class ScreenCaptureResult(BaseModel):
+    mime_type: str
+    image_base64: str
+    width: int
+    height: int
+    original_width: int
+    original_height: int
+    remaining_seconds: int
+
+
+class ScreenActionResult(BaseModel):
+    remaining_seconds: int
+    detail: str
+
+
+SCREEN_READ = ToolAnnotations(
+    read_only_hint=True,
+    destructive_hint=False,
+    idempotent_hint=False,
+    open_world_hint=True,
+)
+
+
+@mcp.tool(name="screen_session", title="Sessão de tela", annotations=EXECUTE)
+def screen_session_tool(
+    action: Annotated[str, Field(description="start, stop ou status.")],
+    minutes: Annotated[int, Field(ge=1, le=30, description="Duração da sessão, até 30 minutos.")] = 10,
+) -> ScreenSessionResult:
+    """Abre, encerra ou consulta a sessão de tela aprovada pelo usuário.
+
+    Só abra uma sessão depois que o usuário aprovar no chat.
+    """
+    try:
+        if action == "start":
+            return ScreenSessionResult(**start_session(minutes))
+        if action == "stop":
+            return ScreenSessionResult(**stop_session())
+        if action == "status":
+            return ScreenSessionResult(**session_status())
+        raise ValueError("Ação deve ser start, stop ou status.")
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+
+
+@mcp.tool(name="screen_capture", title="Capturar tela", annotations=SCREEN_READ)
+def screen_capture_tool() -> ScreenCaptureResult:
+    """Captura a tela principal. Exige sessão de tela ativa."""
+    try:
+        return ScreenCaptureResult(**capture_screen())
+    except (PermissionError, RuntimeError) as error:
+        raise ToolError(str(error)) from error
+
+
+@mcp.tool(name="screen_click", title="Clicar na tela", annotations=EXECUTE)
+def screen_click_tool(
+    x: Annotated[int, Field(ge=0, le=1000, description="Posição horizontal, 0 a 1000.")],
+    y: Annotated[int, Field(ge=0, le=1000, description="Posição vertical, 0 a 1000.")],
+    button: Annotated[str, Field(description="left, right ou middle.")] = "left",
+    clicks: Annotated[int, Field(ge=1, le=2, description="1 ou 2 cliques.")] = 1,
+) -> ScreenActionResult:
+    """Clica numa posição da tela. Exige sessão de tela ativa."""
+    try:
+        result = click(x, y, button=button, clicks=clicks)
+    except (PermissionError, RuntimeError, ValueError) as error:
+        raise ToolError(str(error)) from error
+    return ScreenActionResult(
+        remaining_seconds=result["remaining_seconds"],
+        detail=f"clique {button} x{clicks} em ({x}, {y})",
+    )
+
+
+@mcp.tool(name="screen_type", title="Digitar na tela", annotations=EXECUTE)
+def screen_type_tool(
+    text: Annotated[str, Field(min_length=1, max_length=2000, description="Texto a digitar. Nunca senhas ou códigos.")],
+) -> ScreenActionResult:
+    """Digita um texto na janela em foco. Exige sessão de tela ativa."""
+    try:
+        result = type_text(text)
+    except (PermissionError, RuntimeError, ValueError) as error:
+        raise ToolError(str(error)) from error
+    return ScreenActionResult(
+        remaining_seconds=result["remaining_seconds"],
+        detail=f"{result['chars']} caracteres digitados",
+    )
+
+
+@mcp.tool(name="screen_key", title="Tecla na tela", annotations=EXECUTE)
+def screen_key_tool(
+    keys: Annotated[str, Field(min_length=1, max_length=20, description="Tecla ou combinação permitida, como enter ou ctrl+c.")],
+) -> ScreenActionResult:
+    """Aperta uma tecla permitida. Exige sessão de tela ativa."""
+    try:
+        result = press_key(keys)
+    except (PermissionError, RuntimeError, ValueError) as error:
+        raise ToolError(str(error)) from error
+    return ScreenActionResult(
+        remaining_seconds=result["remaining_seconds"],
+        detail=f"tecla {result['keys']}",
+    )
 
 
 if __name__ == "__main__":
