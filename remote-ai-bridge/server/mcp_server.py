@@ -19,6 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from tools.shell import run_command  # noqa: E402
 from tools.files import (  # noqa: E402
     grep_files,
     list_directory,
@@ -37,9 +38,11 @@ mcp = MCPServer(
         "para pesquisar texto. Caminhos sem prefixo são relativos à pasta "
         "workspace. Pastas extras somente de leitura configuradas pelo usuário "
         "usam prefixo, por exemplo documentos/, area-de-trabalho/ e "
-        "disco-c/. WRITE e UPDATE só funcionam no workspace."
+        "disco-c/. WRITE e UPDATE só funcionam no workspace. BASH executa "
+        "comandos no computador do usuário (PowerShell no Windows), sem "
+        "lista de permitidos, por decisão dele."
     ),
-    version="0.6.1",
+    version="0.7.0",
 )
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -185,6 +188,36 @@ def grep_tool(query: QueryArg, path: PathArg = ".") -> GrepResult:
         raise ToolError(str(error)) from error
 
     return GrepResult(query=query, count=len(results), results=results)
+
+
+class BashResult(BaseModel):
+    command: str
+    exit_code: int | None
+    stdout: str
+    stderr: str
+    timed_out: bool
+
+
+EXECUTE = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=True,
+    idempotent_hint=False,
+    open_world_hint=True,
+)
+
+
+@mcp.tool(name="bash", title="Executar comando", annotations=EXECUTE)
+def bash_tool(
+    command: Annotated[str, Field(min_length=1, max_length=4000, description="Comando a executar (PowerShell no Windows).")],
+    timeout: Annotated[int, Field(ge=1, le=300, description="Tempo máximo em segundos.")] = 60,
+    cwd: Annotated[str | None, Field(max_length=500, description="Pasta de trabalho; padrão é o workspace.")] = None,
+) -> BashResult:
+    """Executa um comando no computador e retorna saída, erro e código."""
+    try:
+        result = run_command(command, timeout=timeout, cwd=cwd)
+    except (ValueError, FileNotFoundError) as error:
+        raise ToolError(str(error)) from error
+    return BashResult(**result)
 
 
 if __name__ == "__main__":

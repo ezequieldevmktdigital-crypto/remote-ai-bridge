@@ -10,13 +10,13 @@ WORKSPACE = Path(__file__).resolve().parent.parent / "workspace"
 
 
 class McpServerTest(unittest.IsolatedAsyncioTestCase):
-    async def test_registra_as_cinco_ferramentas(self):
+    async def test_registra_as_seis_ferramentas(self):
         async with Client(mcp) as client:
             result = await client.list_tools()
 
         tools = {tool.name: tool for tool in result.tools}
         self.assertEqual(
-            set(tools), {"list", "read", "write", "update", "grep"}
+            set(tools), {"list", "read", "write", "update", "grep", "bash"}
         )
         for name in ("list", "read", "grep"):
             self.assertTrue(tools[name].annotations.read_only_hint)
@@ -24,8 +24,11 @@ class McpServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(tools["write"].annotations.destructive_hint)
         self.assertFalse(tools["update"].annotations.read_only_hint)
         self.assertTrue(tools["update"].annotations.destructive_hint)
-        for tool in tools.values():
-            self.assertFalse(tool.annotations.open_world_hint)
+        self.assertFalse(tools["bash"].annotations.read_only_hint)
+        self.assertTrue(tools["bash"].annotations.destructive_hint)
+        for name, tool in tools.items():
+            if name != "bash":
+                self.assertFalse(tool.annotations.open_world_hint)
 
     async def test_list_e_read_no_workspace(self):
         async with Client(mcp) as client:
