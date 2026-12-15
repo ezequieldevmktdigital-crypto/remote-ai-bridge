@@ -34,9 +34,12 @@ mcp = MCPServer(
     instructions=(
         "Use LIST para descobrir arquivos, READ para ler, WRITE para criar, "
         "UPDATE para substituir o conteúdo de um arquivo existente e GREP "
-        "para pesquisar texto. Os caminhos são relativos à pasta workspace."
+        "para pesquisar texto. Caminhos sem prefixo são relativos à pasta "
+        "workspace. Pastas extras somente de leitura configuradas pelo usuário "
+        "usam prefixo, por exemplo documentos/, area-de-trabalho/ e "
+        "disco-c/. WRITE e UPDATE só funcionam no workspace."
     ),
-    version="0.5.0",
+    version="0.6.0",
 )
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -57,7 +60,7 @@ PathArg = Annotated[
     Field(
         min_length=1,
         max_length=500,
-        description="Caminho relativo à pasta workspace.",
+        description="Caminho relativo ao workspace ou com prefixo de pasta somente de leitura (documentos/, area-de-trabalho/, disco-c/).",
     ),
 ]
 ContentArg = Annotated[

@@ -11,10 +11,54 @@ WORKSPACE.mkdir(parents=True, exist_ok=True)
 
 MAX_FILE_SIZE = 1_000_000  # 1 MB
 
+# Pastas extras somente de leitura, nomeadas pelo usuário, no formato
+# nome=caminho;nome=caminho. Exemplo no Windows:
+# documentos=C:\Users\ezequ\OneDrive\Documentos;downloads=C:\Users\ezequ\Downloads
+# Caminhos com prefixo (documentos/...) só podem ser lidos, nunca escritos.
+READ_ROOTS_ENV = "REMOTE_AI_BRIDGE_READ_ROOTS"
 
-def safe_path(relative_path: str) -> Path:
-    """Restringe operações ao workspace e bloqueia links simbólicos."""
+_SENSITIVE_NAMES = {"credentials", "id_rsa", "id_ed25519", "id_ecdsa"}
+_SENSITIVE_SUFFIXES = {".pem", ".key", ".pfx", ".p12"}
+_SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__"}
 
+
+def read_roots() -> dict:
+    """Retorna as pastas extras de leitura configuradas e existentes."""
+    raw = os.environ.get(READ_ROOTS_ENV, "")
+    roots = {}
+    for entry in raw.split(";"):
+        entry = entry.strip()
+        if not entry or "=" not in entry:
+            continue
+        name, _, path = entry.partition("=")
+        name = name.strip().lower()
+        path = path.strip()
+        if not name or not path:
+            continue
+        if not all(c.islower() or c.isdigit() or c == "-" for c in name):
+            continue
+        candidate = Path(path)
+        if candidate.is_dir() and not candidate.is_symlink():
+            roots[name] = candidate.resolve()
+    return roots
+
+
+def _is_sensitive(path: Path) -> bool:
+    name = path.name.lower()
+    return (
+        name.startswith(".env")
+        or name in _SENSITIVE_NAMES
+        or path.suffix.lower() in _SENSITIVE_SUFFIXES
+        or ".git" in path.parts
+    )
+
+
+def _resolve(relative_path: str, write: bool = False):
+    """Resolve o caminho dentro do workspace ou de uma pasta de leitura.
+
+    Retorna (alvo, raiz, prefixo). Prefixo vazio significa workspace.
+    Escrita só é permitida no workspace.
+    """
     if not relative_path or "\x00" in relative_path:
         raise PermissionError("Caminho inválido.")
 
@@ -27,15 +71,24 @@ def safe_path(relative_path: str) -> Path:
     ):
         raise PermissionError("Caminho não autorizado.")
 
-    root = WORKSPACE.resolve()
+    parts = [part for part in requested.parts if part not in ("", ".")]
+    roots = read_roots()
+    prefix = ""
+
+    if parts and parts[0].lower() in roots:
+        if write:
+            raise PermissionError(
+                "Pasta somente de leitura. Escrita só no workspace."
+            )
+        prefix = parts[0].lower()
+        root = roots[prefix]
+        parts = parts[1:]
+    else:
+        root = WORKSPACE.resolve()
+
     current = root
-
-    for part in requested.parts:
-        if part in ("", "."):
-            continue
-
+    for part in parts:
         current = current / part
-
         if current.is_symlink():
             raise PermissionError("Links simbólicos não são permitidos.")
 
@@ -44,14 +97,19 @@ def safe_path(relative_path: str) -> Path:
     try:
         target.relative_to(root)
     except ValueError:
-        raise PermissionError("Acesso fora do workspace bloqueado.")
+        raise PermissionError("Acesso fora da pasta autorizada bloqueado.")
 
-    return target
+    return target, root, prefix
+
+
+def safe_path(relative_path: str) -> Path:
+    """Restringe operações às pastas autorizadas e bloqueia links simbólicos."""
+    return _resolve(relative_path)[0]
 
 def list_directory(relative_path: str = ".") -> list:
     """Lista arquivos e diretórios autorizados."""
 
-    directory = safe_path(relative_path)
+    directory, root, prefix = _resolve(relative_path)
 
     if not directory.exists():
         raise FileNotFoundError("Diretório não encontrado.")
@@ -62,6 +120,8 @@ def list_directory(relative_path: str = ".") -> list:
     items = []
 
     for entry in sorted(directory.iterdir(), key=lambda x: x.name.lower()):
+        if prefix and _is_sensitive(entry):
+            continue
 
         if entry.is_symlink():
             item_type = "link"
@@ -86,7 +146,10 @@ def list_directory(relative_path: str = ".") -> list:
 def read_file(relative_path: str) -> str:
     """Lê arquivos de texto dentro do workspace."""
 
-    file_path = safe_path(relative_path)
+    file_path, root, prefix = _resolve(relative_path)
+
+    if prefix and _is_sensitive(file_path):
+        raise PermissionError("Arquivo sensível bloqueado para leitura.")
 
     if not file_path.exists():
         raise FileNotFoundError("Arquivo não encontrado.")
@@ -102,7 +165,7 @@ def read_file(relative_path: str) -> str:
 def write_file(relative_path: str, content: str) -> dict:
     """Cria um arquivo novo dentro do workspace."""
 
-    file_path = safe_path(relative_path)
+    file_path = _resolve(relative_path, write=True)[0]
 
     if len(content.encode("utf-8")) > MAX_FILE_SIZE:
         raise ValueError("Conteúdo excede o limite de 1 MB.")
@@ -123,7 +186,7 @@ def write_file(relative_path: str, content: str) -> dict:
 def update_file(relative_path: str, content: str) -> dict:
     """Substitui o conteúdo de um arquivo existente."""
 
-    file_path = safe_path(relative_path)
+    file_path = _resolve(relative_path, write=True)[0]
 
     if not file_path.exists():
         raise FileNotFoundError("Arquivo não encontrado.")
@@ -156,7 +219,7 @@ def grep_files(
     if not query or not query.strip():
         raise ValueError("Informe um texto para pesquisar.")
 
-    search_root = safe_path(relative_path)
+    search_root, root, prefix = _resolve(relative_path)
 
     if not search_root.exists():
         raise FileNotFoundError("Caminho não encontrado.")
@@ -172,13 +235,18 @@ def grep_files(
         ):
             dirs[:] = [
                 name for name in dirs
-                if not (Path(current_dir) / name).is_symlink()
+                if name not in _SKIP_DIRS
+                and not (Path(current_dir) / name).is_symlink()
             ]
 
             for filename in filenames:
                 candidate = Path(current_dir) / filename
 
-                if not candidate.is_symlink() and candidate.is_file():
+                if (
+                    not candidate.is_symlink()
+                    and candidate.is_file()
+                    and not (prefix and _is_sensitive(candidate))
+                ):
                     files.append(candidate)
     else:
         raise ValueError("Caminho inválido.")
@@ -198,7 +266,11 @@ def grep_files(
         for line_number, line in enumerate(content.splitlines(), start=1):
             if search_text in line.casefold():
                 results.append({
-                    "file": str(file_path.relative_to(WORKSPACE)),
+                    "file": (
+                        f"{prefix}/{file_path.relative_to(root)}"
+                        if prefix
+                        else str(file_path.relative_to(root))
+                    ),
                     "line": line_number,
                     "content": line[:500]
                 })
