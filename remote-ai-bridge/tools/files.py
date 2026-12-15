@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import os
+import time
 
 # Diretório autorizado para operações com arquivos
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -10,14 +11,21 @@ WORKSPACE = PROJECT_ROOT / "workspace"
 WORKSPACE.mkdir(parents=True, exist_ok=True)
 
 MAX_FILE_SIZE = 1_000_000  # 1 MB
+MAX_GREP_FILES = 20_000  # teto de arquivos varridos por grep
+MAX_GREP_SECONDS = 20.0  # teto de tempo por grep
 
 # Pastas extras somente de leitura, nomeadas pelo usuário, no formato
 # nome=caminho;nome=caminho. Exemplo no Windows:
-# documentos=C:\Users\ezequ\OneDrive\Documentos;downloads=C:\Users\ezequ\Downloads
+# documentos=C:\Users\SEU_USUARIO\OneDrive\Documentos;disco-c=C:\
 # Caminhos com prefixo (documentos/...) só podem ser lidos, nunca escritos.
 READ_ROOTS_ENV = "REMOTE_AI_BRIDGE_READ_ROOTS"
 
-_SENSITIVE_NAMES = {"credentials", "id_rsa", "id_ed25519", "id_ecdsa"}
+_SENSITIVE_NAMES = {
+    "credentials", "credentials.json", "token.json", "id_rsa",
+    "id_ed25519", "id_ecdsa", ".npmrc", ".netrc", "login data",
+    "cookies", "web data", "local state",
+}
+_SENSITIVE_DIRS = {".ssh", ".aws", ".gnupg", ".azure", ".kube", ".git"}
 _SENSITIVE_SUFFIXES = {".pem", ".key", ".pfx", ".p12"}
 _SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__"}
 
@@ -49,7 +57,7 @@ def _is_sensitive(path: Path) -> bool:
         name.startswith(".env")
         or name in _SENSITIVE_NAMES
         or path.suffix.lower() in _SENSITIVE_SUFFIXES
-        or ".git" in path.parts
+        or bool(_SENSITIVE_DIRS & {part.lower() for part in path.parts})
     )
 
 
@@ -253,8 +261,13 @@ def grep_files(
 
     results = []
     search_text = query.casefold()
+    deadline = time.monotonic() + MAX_GREP_SECONDS
+    scanned = 0
 
     for file_path in files:
+        scanned += 1
+        if scanned > MAX_GREP_FILES or time.monotonic() > deadline:
+            break
         if file_path.stat().st_size > MAX_FILE_SIZE:
             continue
 

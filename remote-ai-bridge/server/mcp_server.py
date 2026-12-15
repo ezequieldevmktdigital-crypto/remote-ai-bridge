@@ -39,7 +39,7 @@ mcp = MCPServer(
         "usam prefixo, por exemplo documentos/, area-de-trabalho/ e "
         "disco-c/. WRITE e UPDATE só funcionam no workspace."
     ),
-    version="0.6.0",
+    version="0.6.1",
 )
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
