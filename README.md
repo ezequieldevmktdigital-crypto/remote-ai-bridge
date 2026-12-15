@@ -7,8 +7,11 @@ Servidor em Python para acesso controlado aos arquivos da pasta
 
 - API REST com FastAPI em `remote-ai-bridge/server/main.py`.
 - Servidor MCP em `remote-ai-bridge/server/mcp_server.py`.
-- Ferramentas MCP registradas: `list`, `read`, `write`, `update` e `grep`,
-  todas restritas à pasta `workspace`.
+- Ferramentas MCP registradas: `list`, `read`, `write`, `update`, `grep`
+  e `bash`. Escrita (`write`/`update`) só na pasta `workspace`; pastas
+  extras configuradas pelo usuário são somente de leitura. `bash` executa
+  um comando (PowerShell no Windows) somente depois da aprovação prévia
+  do usuário para aquele comando exato — não é execução livre.
 - Passo 5 concluído: OpenClaude conectado por stdio.
 - Passo 6 concluído: Streamable HTTP em `server/http_server.py` com
   autenticação Bearer obrigatória e padrão seguro em `127.0.0.1`, testado

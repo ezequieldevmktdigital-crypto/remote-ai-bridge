@@ -1,10 +1,11 @@
 """Execução de comandos (ferramenta bash).
 
-Decisão do usuário em 2026-12-15: execução livre, sem lista de comandos
-permitidos e sem aprovação por comando. As barreiras que permanecem são as
-do transporte: token Bearer obrigatório e acesso só pela rede privada
-(Tailscale). Limites técnicos: tempo máximo por comando e teto de saída,
-para um comando travado não prender o servidor.
+Decisão do usuário em 2026-12-15: cada comando exige a aprovação prévia
+dele para aquele comando exato, mostrada no chat antes da execução. Não é
+execução livre. As barreiras do transporte continuam valendo: token Bearer
+obrigatório e acesso só pela rede privada (Tailscale). Limites técnicos:
+tempo máximo por comando e teto de saída, para um comando travado não
+prender o servidor.
 """
 
 from __future__ import annotations

@@ -39,10 +39,11 @@ mcp = MCPServer(
         "workspace. Pastas extras somente de leitura configuradas pelo usuário "
         "usam prefixo, por exemplo documentos/, area-de-trabalho/ e "
         "disco-c/. WRITE e UPDATE só funcionam no workspace. BASH executa "
-        "comandos no computador do usuário (PowerShell no Windows), sem "
-        "lista de permitidos, por decisão dele."
+        "comandos no computador do usuário (PowerShell no Windows) somente "
+        "depois da aprovação prévia dele para aquele comando exato. Nunca "
+        "execute um comando sem essa aprovação."
     ),
-    version="0.7.0",
+    version="0.7.1",
 )
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -212,7 +213,10 @@ def bash_tool(
     timeout: Annotated[int, Field(ge=1, le=300, description="Tempo máximo em segundos.")] = 60,
     cwd: Annotated[str | None, Field(max_length=500, description="Pasta de trabalho; padrão é o workspace.")] = None,
 ) -> BashResult:
-    """Executa um comando no computador e retorna saída, erro e código."""
+    """Executa um comando aprovado pelo usuário e retorna saída, erro e código.
+
+    Só chame depois que o usuário aprovar este comando exato.
+    """
     try:
         result = run_command(command, timeout=timeout, cwd=cwd)
     except (ValueError, FileNotFoundError) as error:
