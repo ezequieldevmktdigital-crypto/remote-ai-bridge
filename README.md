@@ -15,7 +15,15 @@ Servidor em Python para acesso controlado aos arquivos da pasta
   do usuário para aquele comando exato — não é execução livre. Captura de
   tela, clique e digitação só funcionam dentro de uma sessão de tela
   aprovada pelo usuário, de até 30 minutos, com registro das ações em
-  `screen_actions.log` (sem o conteúdo digitado).
+  `screen_actions.log` (sem o conteúdo digitado). Com a aprovação local
+  ligada (`REMOTE_AI_BRIDGE_LOCAL_APPROVAL=1`), o servidor impõe essa
+  aprovação: cada `bash` e cada abertura de sessão de tela mostram um
+  popup no PC com a ação exata e só prosseguem após o clique em Aprovar;
+  negar, fechar a janela, expirar o tempo
+  (`REMOTE_AI_BRIDGE_APPROVAL_TIMEOUT_SECONDS`, padrão 60) ou falhar a
+  interface nega a ação. Não há allowlist nesta versão. As decisões são
+  registradas em `workspace/approval_actions.log` com o hash SHA-256 do
+  comando, nunca o comando em texto puro.
 - Passo 5 concluído: OpenClaude conectado por stdio.
 - Passo 6 concluído: Streamable HTTP em `server/http_server.py` com
   autenticação Bearer obrigatória e padrão seguro em `127.0.0.1`, testado
@@ -123,7 +131,12 @@ autenticação são limitadas: após 10 falhas em 5 minutos, novas tentativas
 recebem `429` por 5 minutos (mesmo com o token correto), e um acerto limpa o
 contador. Os limites podem ser ajustados com
 `REMOTE_AI_BRIDGE_AUTH_MAX_FAILURES`, `REMOTE_AI_BRIDGE_AUTH_WINDOW_SECONDS`
-e `REMOTE_AI_BRIDGE_AUTH_LOCKOUT_SECONDS`.
+e `REMOTE_AI_BRIDGE_AUTH_LOCKOUT_SECONDS`. Para a segunda fechadura além
+do token, ative a aprovação local com
+`REMOTE_AI_BRIDGE_LOCAL_APPROVAL=1` no ambiente do servidor (por exemplo
+no `.env` lido pelo script de inicialização): `bash` e abertura de sessão
+de tela passam a exigir o clique em Aprovar num popup no PC, mesmo para
+quem já tem token e acesso à tailnet.
 
 Para testar pelo Tailscale, com o Tailscale instalado e logado nas duas
 máquinas, pegue o IP da máquina servidora e escute só nele:

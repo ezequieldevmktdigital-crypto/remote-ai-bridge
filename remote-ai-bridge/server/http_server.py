@@ -20,6 +20,7 @@ from dataclasses import dataclass
 import uvicorn
 from mcp.server.transport_security import TransportSecuritySettings
 
+from server.approval import ApprovalGate
 from server.auth import (
     AuthConfigError,
     AuthRateLimiter,
@@ -77,6 +78,9 @@ def load_config(env: Mapping[str, str] | None = None) -> HttpConfig:
     # Valida já na carga os limites de tentativas de autenticação, para uma
     # configuração inválida falhar na subida e não na primeira requisição.
     AuthRateLimiter.from_env(values)
+    # Idem para a aprovação local (popup): configuração inválida falha
+    # na subida, não no primeiro comando.
+    ApprovalGate.from_env(values)
     return HttpConfig(
         host=host,
         port=port,

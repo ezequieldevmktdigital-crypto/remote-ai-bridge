@@ -28,6 +28,7 @@ from tools.screen import (  # noqa: E402
     stop_session,
     type_text,
 )
+from server.approval import ApprovalDeniedError, ApprovalGate  # noqa: E402
 from tools.shell import run_command  # noqa: E402
 from tools.files import (  # noqa: E402
     grep_files,
@@ -53,10 +54,27 @@ mcp = MCPServer(
         "execute um comando sem essa aprovação. As ferramentas SCREEN_* "
         "capturam a tela e clicam/digitam somente dentro de uma sessão de "
         "tela aprovada pelo usuário, de até 30 minutos; fora da sessão o "
-        "servidor recusa. Nunca digite senhas ou códigos."
+        "servidor recusa. Nunca digite senhas ou códigos. Com a aprovação "
+        "local ligada no PC, o servidor ainda mostra um popup com a ação "
+        "exata antes de executar bash ou abrir sessão de tela, e nega se "
+        "o usuário não aprovar na janela."
     ),
-    version="0.9.0",
+    version="0.10.0",
 )
+
+# Portão de aprovação local (popup no PC). Por padrão é lido do ambiente
+# a cada chamada; os testes podem injetar um gate com aprovador falso.
+_approval_gate: ApprovalGate | None = None
+
+
+def set_approval_gate(gate: ApprovalGate | None) -> None:
+    """Injeta o gate de aprovação (testes); ``None`` volta ao ambiente."""
+    global _approval_gate
+    _approval_gate = gate
+
+
+def _gate() -> ApprovalGate:
+    return _approval_gate or ApprovalGate.from_env()
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 CREATE = ToolAnnotations(
@@ -227,10 +245,21 @@ def bash_tool(
 ) -> BashResult:
     """Executa um comando aprovado pelo usuário e retorna saída, erro e código.
 
-    Só chame depois que o usuário aprovar este comando exato.
+    Só chame depois que o usuário aprovar este comando exato. Com a
+    aprovação local ligada, o servidor mostra o comando num popup no PC
+    e só executa após o clique em Aprovar.
     """
+    if not command.strip():
+        raise ToolError("Comando vazio.")
     try:
+        _gate().require(
+            tool="bash",
+            title="Executar este comando no PC?",
+            detail=command,
+        )
         result = run_command(command, timeout=timeout, cwd=cwd)
+    except ApprovalDeniedError as error:
+        raise ToolError(str(error)) from error
     except (ValueError, FileNotFoundError) as error:
         raise ToolError(str(error)) from error
     return BashResult(**result)
@@ -271,16 +300,30 @@ def screen_session_tool(
 ) -> ScreenSessionResult:
     """Abre, encerra ou consulta a sessão de tela aprovada pelo usuário.
 
-    Só abra uma sessão depois que o usuário aprovar no chat.
+    Só abra uma sessão depois que o usuário aprovar no chat. Com a
+    aprovação local ligada, abrir a sessão também exige o clique em
+    Aprovar no popup do PC.
     """
     try:
         if action == "start":
+            if not 1 <= minutes <= 30:
+                raise ValueError("Sessão deve durar de 1 a 30 minutos.")
+            _gate().require(
+                tool="screen_session",
+                title="Abrir sessão de tela?",
+                detail=(
+                    f"Abrir sessão de tela por {minutes} minutos "
+                    "(captura, clique e digitação liberados nesse período)."
+                ),
+            )
             return ScreenSessionResult(**start_session(minutes))
         if action == "stop":
             return ScreenSessionResult(**stop_session())
         if action == "status":
             return ScreenSessionResult(**session_status())
         raise ValueError("Ação deve ser start, stop ou status.")
+    except ApprovalDeniedError as error:
+        raise ToolError(str(error)) from error
     except ValueError as error:
         raise ToolError(str(error)) from error
 
