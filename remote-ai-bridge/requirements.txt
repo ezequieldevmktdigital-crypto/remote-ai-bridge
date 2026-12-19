@@ -1,7 +1,11 @@
-fastapi
-uvicorn[standard]
-pydantic
-pydantic-settings
-python-dotenv
-mcp[cli]>=2.3,<3
-Pillow>=10
+# Dependências diretas travadas em versões exatas (2026-12-18), testadas
+# juntas. Atualizar uma versão é uma mudança consciente: subir aqui, rodar
+# os testes e só então instalar no PC. As dependências transitivas ainda
+# são resolvidas pelo pip a partir destas.
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+mcp[cli]==2.4.0
+Pillow==13.0.0

@@ -118,7 +118,12 @@ Teste primeiro só na própria máquina. O padrão é `127.0.0.1:8765`:
 O cliente MCP HTTP precisa enviar o cabeçalho
 `Authorization: Bearer <segredo>`. Sem token ou com token errado, a resposta é
 `401`. As rotas REST `/files/*` usam o mesmo token e, sem token configurado
-no servidor, respondem `503` em vez de abrir os arquivos.
+no servidor, respondem `503` em vez de abrir os arquivos. Falhas de
+autenticação são limitadas: após 10 falhas em 5 minutos, novas tentativas
+recebem `429` por 5 minutos (mesmo com o token correto), e um acerto limpa o
+contador. Os limites podem ser ajustados com
+`REMOTE_AI_BRIDGE_AUTH_MAX_FAILURES`, `REMOTE_AI_BRIDGE_AUTH_WINDOW_SECONDS`
+e `REMOTE_AI_BRIDGE_AUTH_LOCKOUT_SECONDS`.
 
 Para testar pelo Tailscale, com o Tailscale instalado e logado nas duas
 máquinas, pegue o IP da máquina servidora e escute só nele:

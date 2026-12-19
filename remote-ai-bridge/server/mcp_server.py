@@ -55,7 +55,7 @@ mcp = MCPServer(
         "tela aprovada pelo usuário, de até 30 minutos; fora da sessão o "
         "servidor recusa. Nunca digite senhas ou códigos."
     ),
-    version="0.8.0",
+    version="0.9.0",
 )
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)

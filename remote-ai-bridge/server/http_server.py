@@ -20,7 +20,12 @@ from dataclasses import dataclass
 import uvicorn
 from mcp.server.transport_security import TransportSecuritySettings
 
-from server.auth import AuthConfigError, BearerAuthMiddleware, require_token
+from server.auth import (
+    AuthConfigError,
+    AuthRateLimiter,
+    BearerAuthMiddleware,
+    require_token,
+)
 from server.mcp_server import mcp
 
 HOST_ENV = "REMOTE_AI_BRIDGE_HOST"
@@ -69,6 +74,9 @@ def load_config(env: Mapping[str, str] | None = None) -> HttpConfig:
         raise AuthConfigError(f"{PORT_ENV} inválida: {raw_port!r}.") from error
     if not 1 <= port <= 65535:
         raise AuthConfigError(f"{PORT_ENV} fora do intervalo: {port}.")
+    # Valida já na carga os limites de tentativas de autenticação, para uma
+    # configuração inválida falhar na subida e não na primeira requisição.
+    AuthRateLimiter.from_env(values)
     return HttpConfig(
         host=host,
         port=port,
@@ -77,7 +85,10 @@ def load_config(env: Mapping[str, str] | None = None) -> HttpConfig:
     )
 
 
-def create_app(config: HttpConfig | None = None) -> BearerAuthMiddleware:
+def create_app(
+    config: HttpConfig | None = None,
+    rate_limiter: AuthRateLimiter | None = None,
+) -> BearerAuthMiddleware:
     cfg = config or load_config()
     app = mcp.streamable_http_app(
         streamable_http_path="/mcp",
@@ -90,7 +101,9 @@ def create_app(config: HttpConfig | None = None) -> BearerAuthMiddleware:
         ),
         host=cfg.host,
     )
-    return BearerAuthMiddleware(app, token=cfg.token)
+    return BearerAuthMiddleware(
+        app, token=cfg.token, rate_limiter=rate_limiter
+    )
 
 
 def main() -> None:
