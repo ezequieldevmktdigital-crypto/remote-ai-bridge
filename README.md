@@ -158,7 +158,7 @@ MagicDNS da máquina no cliente, autorize esse host em
 
 O plano completo está em `docs/passo-7-connector-muse.md`. Resumo: o Muse
 só entrega a credencial salva em `https://` para um nome DNS registrado na
-porta `443`, então a bridge deve ficar em `127.0.0.1` e ser publicada
+porta `443`, então a bridge ficar em ser publicada
 somente dentro da tailnet com `tailscale serve`, usando o nome MagicDNS
 completo do PC e o token Bearer cadastrado pelo fluxo seguro. Não use
 `tailscale funnel`, que publica na internet pública.
