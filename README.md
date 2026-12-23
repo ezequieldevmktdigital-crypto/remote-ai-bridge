@@ -117,7 +117,7 @@ repositório (o `.env` já está no `.gitignore`; veja `.env.example`):
 $env:REMOTE_AI_BRIDGE_TOKEN = "<cole o segredo gerado>"
 ```
 
-Teste primeiro só na própria máquina. O padrão é `127.0.0.1:8765`:
+Teste primeiro só na própria máquina.
 
 ```powershell
 .\.venv\Scripts\python.exe -m server.http_server
